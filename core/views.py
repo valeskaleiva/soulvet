@@ -12,23 +12,25 @@ from core.models import Country
 from cart.cart import Cart
 from analytics.utils import log_event
 from product.views import get_active_comuna
-
-
-
-
-# PAGINA PRINCIPALL
-
 from product.utils import aplicar_preferencias
 
+from django.contrib.auth.models import User
+from vendor.models import Profile, Vendor
+
+
+# =========================
+# PAGINA PRINCIPAL
+# =========================
 def frontpage(request):
     countries = Country.objects.all()
-    selected_country = request.GET.get('country')
-    if selected_country:
-        request.session['selected_country'] = selected_country
-    else:
-        selected_country = request.session.get('selected_country')
+    selected_country = request.GET.get("country")
 
-    newest_products = Product.objects.all().order_by('-id')
+    if selected_country:
+        request.session["selected_country"] = selected_country
+    else:
+        selected_country = request.session.get("selected_country")
+
+    newest_products = Product.objects.all().order_by("-id")
 
     if not request.user.is_authenticated:
         if selected_country:
@@ -38,9 +40,9 @@ def frontpage(request):
                     vendor__created_by__profile__country=country
                 )
             except Country.DoesNotExist:
-                newest_products = []
+                newest_products = Product.objects.none()
         else:
-            newest_products = []
+            newest_products = Product.objects.none()
     else:
         profile = getattr(request.user, "profile", None)
         if profile and profile.country:
@@ -49,7 +51,7 @@ def frontpage(request):
                 vendor__created_by__profile__country=user_country
             )
             selected_country = user_country.id
-            request.session['selected_country'] = user_country.id
+            request.session["selected_country"] = user_country.id
 
     comuna_activa = get_active_comuna(request)
     if comuna_activa:
@@ -57,7 +59,6 @@ def frontpage(request):
             vendor__created_by__profile__comuna__nombre__iexact=comuna_activa
         )
 
-    # ⭐ Aquí agregas la línea que faltaba
     solo_pref = request.GET.get("solo_pref") == "1"
     newest_products = aplicar_preferencias(request.user, newest_products, solo_pref)
 
@@ -70,41 +71,41 @@ def frontpage(request):
     })
 
 
-
-#CONTACTO
-
+# =========================
+# CONTACTO
+# =========================
 def contactpage(request):
-    return render(request, 'core/contact.html')
+    return render(request, "core/contact.html")
 
 
-
+# =========================
 # PREFIJO TELEFÓNICO
-
+# =========================
 def get_country_phone_code(request, pk):
     country = Country.objects.get(pk=pk)
-    return JsonResponse({'phone_code': country.phone_code})
+    return JsonResponse({"phone_code": country.phone_code})
 
 
-
-#REDIRECCIÓN A PRODUCT HOME
-
+# =========================
+# REDIRECCIÓN A PRODUCT HOME
+# =========================
 def home(request):
-    return redirect('product:home')
+    return redirect("product:home")
 
 
-
-#ADMIN LANDING
-
+# =========================
+# ADMIN LANDING
+# =========================
 @user_passes_test(lambda u: u.is_staff or u.is_superuser)
 def admin_landing(request):
-    return render(request, 'core/admin_landing.html')
+    return render(request, "core/admin_landing.html")
 
 
-
+# =========================
 # LOGIN PERSONALIZADO
-
+# =========================
 class CustomLoginView(LoginView):
-    template_name = 'vendor/login.html'
+    template_name = "vendor/login.html"
 
     def form_valid(self, form):
         response = super().form_valid(form)
@@ -116,7 +117,7 @@ class CustomLoginView(LoginView):
             self.request,
             action=f"👤 Usuario inició sesión ({user.username})",
             page="login",
-            extra_data={"method": self.request.method}
+            extra_data={"method": self.request.method},
         )
         return response
 
@@ -128,50 +129,32 @@ class CustomLoginView(LoginView):
         user = self.request.user
 
         if user.is_staff or user.is_superuser:
-            return reverse_lazy('core:admin_landing')
-        elif hasattr(user, 'vendor'):
-            return reverse_lazy('vendor:profile')
+            return reverse_lazy("core:admin_landing")
+        elif hasattr(user, "vendor"):
+            return reverse_lazy("vendor:profile")
         else:
-            return reverse_lazy('core:home')
+            return reverse_lazy("core:home")
 
 
-
-#  404 PERSONALIZADO
-
+# =========================
+# 404 PERSONALIZADO
+# =========================
 def custom_404(request, exception=None):
-    return render(request, 'core/404.html', status=404)
+    return render(request, "core/404.html", status=404)
 
 
-
-#  1. Guardar ubicacion manual si se requiere
-
-# @require_POST
-# def set_location(request):
-#     region = request.POST.get("region")
-#     provincia = request.POST.get("provincia")
-#     comuna = request.POST.get("comuna")
-
-#     request.session["temp_region"] = region
-#     request.session["temp_provincia"] = provincia
-#     request.session["temp_comuna"] = comuna
-
-#     return redirect(request.META.get("HTTP_REFERER", "/"))
-
-
-
-#  Guardar ubicacion automatica con ajax
-
+# =========================
+# Guardar ubicación automática con ajax
+# =========================
 @require_POST
 def set_location_auto(request):
     data = json.loads(request.body)
     comuna = data.get("comuna")
 
-    # Guardar comuna "temporal" en sesión
     request.session["temp_comuna"] = comuna
     request.session["temp_region"] = None
     request.session["temp_provincia"] = None
 
-    # Limpiar carrito según nueva comuna
     mensaje = limpiar_carrito_por_comuna(request, comuna)
 
     return JsonResponse({
@@ -180,19 +163,17 @@ def set_location_auto(request):
     })
 
 
-
-# Limpiar productos incompatibles del carrito
-
+# =========================
+# Limpiar carrito por comuna
+# =========================
 def limpiar_carrito_por_comuna(request, nueva_comuna):
     cart = Cart(request)
     productos_eliminados = 0
 
-    # congelar lista antes de modificar
     for item in list(cart):
         product_obj = None
         product_id = None
 
-        #  detectar cómo viene el item del carrito
         if isinstance(item, dict):
             if "product" in item:
                 product_obj = item["product"]
@@ -201,7 +182,6 @@ def limpiar_carrito_por_comuna(request, nueva_comuna):
             elif "id" in item:
                 product_id = item["id"]
         else:
-            
             continue
 
         if product_obj is None and product_id is not None:
@@ -214,11 +194,7 @@ def limpiar_carrito_por_comuna(request, nueva_comuna):
             continue
 
         vendor_comuna = getattr(
-            getattr(
-                getattr(product_obj.vendor.created_by, "profile", None),
-                "comuna",
-                None
-            ),
+            getattr(getattr(product_obj.vendor.created_by, "profile", None), "comuna", None),
             "nombre",
             None
         )
@@ -226,7 +202,7 @@ def limpiar_carrito_por_comuna(request, nueva_comuna):
         if not vendor_comuna:
             continue
 
-        if vendor_comuna.lower() != nueva_comuna.lower():
+        if vendor_comuna.lower() != (nueva_comuna or "").lower():
             cart.remove(product_obj.id)
             productos_eliminados += 1
 
@@ -239,4 +215,127 @@ def limpiar_carrito_por_comuna(request, nueva_comuna):
     return mensaje
 
 
+# =========================
+# REGISTRO CLIENTE (CORE)
+# =========================
+def register_client(request):
+    if request.method == "POST":
+        username = (request.POST.get("username") or "").strip()
+        email = (request.POST.get("email") or "").strip().lower()
+        password = request.POST.get("password") or ""
+        first_name = (request.POST.get("first_name") or "").strip()
+        last_name = (request.POST.get("last_name") or "").strip()
 
+        country_id = request.POST.get("country") or None
+        region_id = request.POST.get("region") or None
+        provincia_id = request.POST.get("provincia") or None
+        comuna_id = request.POST.get("comuna") or None
+
+        phone = (request.POST.get("phone") or "").strip()
+        address = (request.POST.get("address") or "").strip()
+        zipcode = (request.POST.get("zipcode") or "").strip()
+
+        if not username or not email or not password:
+            messages.error(request, "Faltan datos obligatorios (usuario, email o contraseña).")
+            return redirect(request.path)
+
+        if User.objects.filter(username=username).exists():
+            messages.error(request, "Ese nombre de usuario ya existe.")
+            return redirect(request.path)
+
+        if User.objects.filter(email=email).exists():
+            messages.error(request, "Ese email ya existe.")
+            return redirect(request.path)
+
+        user = User.objects.create_user(username=username, email=email, password=password)
+        user.first_name = first_name
+        user.last_name = last_name
+        user.save()
+
+        profile, created = Profile.objects.get_or_create(user=user)
+        profile.country_id = country_id
+        profile.region_id = region_id
+        profile.provincia_id = provincia_id
+        profile.comuna_id = comuna_id
+        profile.phone = phone
+        profile.address = address
+        profile.zipcode = zipcode
+
+        # ✅ FORZAR RECALCULO SIEMPRE EN REGISTRO
+        profile.lat = None
+        profile.lng = None
+        profile.manzana = None
+
+        profile.save()
+
+
+        messages.success(request, "✅ Cuenta de cliente creada correctamente.")
+        return redirect("core:login")
+
+    countries = Country.objects.all()
+    return render(request, "core/register_client.html", {"countries": countries})
+
+
+# =========================
+# REGISTRO VENDEDOR (CORE)
+# =========================
+def register_vendor(request):
+    if request.method == "POST":
+        username = (request.POST.get("username") or "").strip()
+        email = (request.POST.get("email") or "").strip().lower()
+        password = request.POST.get("password") or ""
+        vendor_name = (request.POST.get("vendor_name") or "").strip()
+
+        first_name = (request.POST.get("first_name") or "").strip()
+        last_name = (request.POST.get("last_name") or "").strip()
+
+        country_id = request.POST.get("country") or None
+        region_id = request.POST.get("region") or None
+        provincia_id = request.POST.get("provincia") or None
+        comuna_id = request.POST.get("comuna") or None
+
+        phone = (request.POST.get("phone") or "").strip()
+        address = (request.POST.get("address") or "").strip()
+        zipcode = (request.POST.get("zipcode") or "").strip()
+
+        if not username or not email or not password or not vendor_name:
+            messages.error(request, "Faltan datos obligatorios (usuario, email, contraseña o nombre del negocio).")
+            return redirect(request.path)
+
+        if User.objects.filter(username=username).exists():
+            messages.error(request, "Ese nombre de usuario ya existe.")
+            return redirect(request.path)
+
+        if User.objects.filter(email=email).exists():
+            messages.error(request, "Ese email ya existe.")
+            return redirect(request.path)
+
+        user = User.objects.create_user(username=username, email=email, password=password)
+        user.first_name = first_name
+        user.last_name = last_name
+        user.save()
+
+        profile, created = Profile.objects.get_or_create(user=user)
+        profile.country_id = country_id
+        profile.region_id = region_id
+        profile.provincia_id = provincia_id
+        profile.comuna_id = comuna_id
+        profile.phone = phone
+        profile.address = address
+        profile.zipcode = zipcode
+
+        # ✅ FORZAR RECALCULO SIEMPRE EN REGISTRO
+        profile.lat = None
+        profile.lng = None
+        profile.manzana = None
+
+        profile.save()
+
+
+        Vendor.objects.create(name=vendor_name, created_by=user, country_id=country_id)
+
+        messages.success(request, "✅ Cuenta de vendedor creada correctamente.")
+        return redirect("core:login")
+
+    countries = Country.objects.all()
+    return render(request, "core/register_vendor.html", {"countries": countries})

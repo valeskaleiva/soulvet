@@ -12,7 +12,11 @@ urlpatterns = [
     path('api/countries/<int:pk>/', views.get_country_phone_code, name='get_country_phone_code'),
     path('admin-landing/', views.admin_landing, name='admin_landing'),
     path('login/', CustomLoginView.as_view(), name='login'),
-   
-    
+
+    #regirstro
+
+    path('register/client/', views.register_client, name='register_client'),
+    path('register/vendor/', views.register_vendor, name='register_vendor'),
+
 
 ]

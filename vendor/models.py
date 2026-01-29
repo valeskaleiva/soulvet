@@ -1,12 +1,12 @@
 from django.contrib.auth.models import User
 from django.db import models
 from phonenumber_field.modelfields import PhoneNumberField
+from django.utils.text import slugify
 
 from core.models import Country
 from location.models import Region, Provincia, Comuna
-from django.utils.text import slugify
 
-from vendor.geocoding import geocode_address
+from vendor.geocoding import geocode_address, get_manzana_local
 
 
 class Preference(models.Model):
@@ -51,13 +51,10 @@ class Allergy(models.Model):
             base_slug = slugify(self.name)
             slug = base_slug
             num = 1
-
             while Allergy.objects.filter(slug=slug).exists():
                 slug = f"{base_slug}-{num}"
                 num += 1
-
             self.slug = slug
-
         super().save(*args, **kwargs)
 
 
@@ -83,7 +80,6 @@ class Vendor(models.Model):
         items = self.items.filter(vendor_paid=True, order__vendors__in=[self.id])
         return sum((item.product.price * item.quantity) for item in items)
 
-    # ✅ properties (usa Profile del usuario)
     @property
     def profile(self):
         return getattr(self.created_by, "profile", None)
@@ -106,6 +102,14 @@ class Profile(models.Model):
     region = models.ForeignKey(Region, on_delete=models.SET_NULL, null=True, blank=True)
     provincia = models.ForeignKey(Provincia, on_delete=models.SET_NULL, null=True, blank=True)
     comuna = models.ForeignKey(Comuna, on_delete=models.SET_NULL, null=True, blank=True)
+
+    manzana = models.CharField(
+        max_length=20,
+        blank=True,
+        null=True,
+        db_index=True,
+        help_text="Código de manzana censal (MANZENT)",
+    )
 
     lat = models.DecimalField(max_digits=9, decimal_places=6, null=True, blank=True)
     lng = models.DecimalField(max_digits=9, decimal_places=6, null=True, blank=True)
@@ -135,7 +139,6 @@ class Profile(models.Model):
         ordering = ["user__username"]
 
     def _location_signature(self):
-        """Detecta cambios relevantes para recalcular coords."""
         return (
             (self.address or "").strip(),
             str(self.comuna_id or ""),
@@ -143,47 +146,68 @@ class Profile(models.Model):
             str(self.country_id or ""),
         )
 
+    def _clear_geo(self):
+        self.lat = None
+        self.lng = None
+        self.manzana = None
+
     def save(self, *args, **kwargs):
-        should_geocode = False
+        addr = (self.address or "").strip()
 
-        # 1) Perfil nuevo sin coords
-        if not self.pk and (self.lat is None or self.lng is None):
-            should_geocode = True
+        if not addr:
+            self._clear_geo()
+            return super().save(*args, **kwargs)
 
-        # 2) Perfil existente: si cambió address/comuna/region/country
+        should_geocode = (self.lat is None or self.lng is None or not self.manzana)
+
+        # si ya existe, intenta ver si cambió la dirección (si MySQL falla, no rompas)
         if self.pk:
             try:
                 old = Profile.objects.only(
-                    "address", "comuna_id", "region_id", "country_id", "lat", "lng"
+                    "address", "comuna_id", "region_id", "country_id"
                 ).get(pk=self.pk)
-
                 if old._location_signature() != self._location_signature():
                     should_geocode = True
-            except Profile.DoesNotExist:
+            except Exception as e:
+                print("WARN leyendo old profile (ignorado):", repr(e))
                 should_geocode = True
 
         if should_geocode:
-            try:
-                comuna_name = str(self.comuna) if self.comuna else ""
-                region_name = str(self.region) if self.region else ""
-                country_name = str(self.country) if self.country else "Chile"
+            self._clear_geo()
 
+            # ⚠️ NO usar self.comuna / self.region aquí (gatilla consultas a MySQL)
+            comuna_name = ""
+            region_name = ""
+            country_name = "Chile"
+
+            try:
                 lat, lng = geocode_address(
-                    address=(self.address or "").strip(),
+                    address=addr,
                     comuna=comuna_name,
                     region=region_name,
-                    country=country_name
+                    country=country_name,
                 )
-
-                if lat is not None and lng is not None:
-                    self.lat = lat
-                    self.lng = lng
-
             except Exception as e:
-                # No romper el flujo de registro si la API falla
-                print("ERROR GEOCODING Profile.save:", e)
+                print("ERROR geocode_address:", repr(e))
+                lat, lng = None, None
 
-        super().save(*args, **kwargs)
+            if lat is None or lng is None:
+                self._clear_geo()
+                return super().save(*args, **kwargs)
+
+            self.lat = lat
+            self.lng = lng
+
+            try:
+                self.manzana = get_manzana_local(float(lat), float(lng))
+            except Exception as e:
+                print("ERROR get_manzana_local:", repr(e))
+                self.manzana = None
+
+        return super().save(*args, **kwargs)
+
+
+
 
 
 class UserPreference(models.Model):

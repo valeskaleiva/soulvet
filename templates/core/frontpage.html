@@ -1,6 +1,6 @@
 {% extends 'core/base.html' %}
 {% load static %}
-{% block title %}Pizza Marketplace 🍕{% endblock title %}
+{% block title %}SoulVet 🐾{% endblock title %}
 
 {% block content %}
 
@@ -9,10 +9,10 @@
   <div class="hero-body py-5">
     <div class="container has-text-centered" style="margin-top: -20px;">
       <h1 class="title is-2 has-text-white has-text-weight-bold mb-2">
-        🍕 Bienvenido al Marketplace de Pizzas
+         Bienvenido a SoulVet 🐱🐶
       </h1>
       <p class="subtitle is-5 has-text-light mb-3 mt-1">
-        Descubre las mejores pizzas artesanales de tu país
+        Descubre los mejores productos y servicios para tus mascotas
       </p>
 
       {% if not user.is_authenticated %}
@@ -50,7 +50,7 @@
     <div class="has-text-centered mb-6">
       <h2 class="title is-2 has-text-dark mb-2">🔥 Últimos productos</h2>
       <p class="subtitle is-5 has-text-grey mt-1">
-        Pizzas recién salidas del horno
+        Productos y servicios nuevos!
       </p>
       <hr class="is-centered" style="width: 80px; border: 2px solid #ff914d;">
     </div>
@@ -60,9 +60,9 @@
     <div class="has-text-centered mb-5">
       {% if solo_pref %}
         <a href="?" class="button is-light is-rounded">
-          👀 Ver todas las pizzas
+          Ver todos los productos y servicios
         </a>
-        <p class="has-text-grey mt-2">Mostrando solo pizzas según tus preferencias 🍃</p>
+        <p class="has-text-grey mt-2">Mostrando  productos según tus preferencias 🍃</p>
       {% else %}
         <a href="?solo_pref=1" class="button is-success is-light is-rounded">
           🌱 Ver solo mis preferencias
@@ -84,12 +84,12 @@
 
               {% if product.active_offer %}
                 {% if product.active_offer.is_2x1 %}
-                  <span class="tag is-danger is-medium" 
+                  <span class="tag is-danger is-medium"
                         style="position:absolute; top:10px; left:10px;">
                     🔥 2×1
                   </span>
                 {% else %}
-                  <span class="tag is-danger is-medium" 
+                  <span class="tag is-danger is-medium"
                         style="position:absolute; top:10px; left:10px;">
                     🔥 Oferta
                   </span>
@@ -134,7 +134,7 @@
 
               <a href="{% url 'product:product' product.category.slug product.slug %}"
                  class="button is-warning is-light is-small mt-3">
-                Ver pizza 🍕
+                Ver producto
               </a>
             </div>
 
@@ -154,13 +154,13 @@
     {% elif not user.is_authenticated %}
       <div class="has-text-centered mt-6">
         <p class="has-text-grey">
-          Selecciona un país para comenzar a ver pizzas.
+          Selecciona un país para comenzar a ver productos y servicios.
         </p>
       </div>
 
     {% else %}
       <div class="has-text-centered mt-6">
-        <p class="has-text-grey">No hay productos disponibles por el momento 🍕</p>
+        <p class="has-text-grey">No hay productos disponibles por el momento </p>
       </div>
     {% endif %}
   </div>
@@ -316,7 +316,7 @@
 <div id="chat-bubble">💬</div>
 
 <div id="chat-window">
-    <div id="chat-header">🤖 Asistente PizzaBot</div>
+    <div id="chat-header">🤖 Asistente SoulBot</div>
 
     <div id="quick-actions">
         <button class="quick-btn" onclick="window.location.href='/vendor/preferences/'">🧀 Editar mis preferencias</button>

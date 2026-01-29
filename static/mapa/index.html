@@ -1,0 +1,240 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <title>Mapa + Ficha Censal – Viña del Mar</title>
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+
+  <!-- Leaflet -->
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+
+  <style>
+    body { margin: 0; font-family: system-ui, Arial; }
+    #map { height: 100vh; width: 100%; }
+
+    #searchPanel{
+      position: absolute;
+      z-index: 9999;
+      top: 12px;
+      left: 12px;
+      background: rgba(255,255,255,0.95);
+      padding: 10px;
+      border-radius: 10px;
+      box-shadow: 0 2px 10px rgba(0,0,0,0.15);
+      display: flex;
+      gap: 8px;
+      align-items: center;
+    }
+
+    #address{
+      width: 320px;
+      padding: 8px 10px;
+      border: 1px solid #999;
+      border-radius: 8px;
+      outline: none;
+    }
+
+    #btnSearch{
+      padding: 8px 12px;
+      border-radius: 8px;
+      border: 1px solid #666;
+      cursor: pointer;
+      background: white;
+    }
+
+    .card{
+      position:absolute;
+      z-index:9999;
+      top: 70px;
+      right: 12px;
+      width: 360px;
+      max-height: calc(100vh - 90px);
+      overflow:auto;
+      background: rgba(255,255,255,0.97);
+      border-radius: 14px;
+      box-shadow: 0 10px 30px rgba(0,0,0,0.18);
+      padding: 12px;
+    }
+
+    .hidden{ display:none; }
+
+    .row{
+      display:flex;
+      justify-content: space-between;
+      padding: 8px;
+      border-radius: 8px;
+      background: rgba(0,0,0,0.03);
+      margin-bottom: 6px;
+      font-size: 13px;
+    }
+
+    .toast{
+      position: absolute;
+      z-index: 99999;
+      right: 16px;
+      bottom: 16px;
+      padding: 10px 12px;
+      border-radius: 12px;
+      background: rgba(20,20,20,0.92);
+      color: white;
+      font-size: 13px;
+      display: none;
+    }
+
+    .toast.show{ display:block; }
+  </style>
+</head>
+
+<body>
+
+<div id="searchPanel">
+  <input id="address" placeholder="Escribe una dirección…">
+  <button id="btnSearch">Buscar</button>
+</div>
+
+<div id="censusCard" class="card hidden">
+  <div class="row"><b>Dirección</b><span id="v_dir">—</span></div>
+  <div class="row"><b>Manzana</b><span id="v_manzent">—</span></div>
+  <div class="row"><b>Comuna</b><span id="v_comuna">—</span></div>
+  <div class="row"><b>Distrito</b><span id="v_distrito">—</span></div>
+  <div class="row"><b>Población</b><span id="v_nper">—</span></div>
+</div>
+
+<div id="map"></div>
+<div id="toast" class="toast"></div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+
+<script>
+  // ===== Toast =====
+  function showToast(msg){
+    const t = document.getElementById("toast");
+    t.textContent = msg;
+    t.classList.add("show");
+    setTimeout(() => t.classList.remove("show"), 1800);
+  }
+
+  // ===== Mapa =====
+  const map = L.map("map").setView([-33.0458, -71.6197], 13);
+  L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+    maxZoom: 19
+  }).addTo(map);
+
+  let marker = null;
+  let manzanaLayer = null;
+  let highlight = null; // 👈 NUEVO (halo iluminado)
+  let qManzana = null; // 👈 NUEVO (manzana desde URL/admin)
+
+  // ===== API =====
+  async function geocode(addr){
+    const r = await fetch(`/api/geocode/?address=${encodeURIComponent(addr)}`);
+    const data = await r.json();
+    if (!r.ok) throw new Error(data.error || "Error");
+    return data;
+  }
+
+  // ===== Buscar =====
+  document.getElementById("btnSearch").addEventListener("click", async () => {
+    const addr = document.getElementById("address").value.trim();
+    if (!addr){
+      showToast("Escribe una dirección");
+      return;
+    }
+
+    try{
+      const { lat, lng, direccion, manzana, manzana_feature } = await geocode(addr);
+
+      if (marker) map.removeLayer(marker);
+      marker = L.marker([lat, lng]).addTo(map);
+
+      // 👇 NUEVO: iluminar la dirección
+      if (highlight) map.removeLayer(highlight);
+      highlight = L.circleMarker([lat, lng], {
+        radius: 12,
+        weight: 3,
+        opacity: 1,
+        fillOpacity: 0.35
+      }).addTo(map);
+
+      map.setView([lat, lng], 18);
+
+      if (manzanaLayer) map.removeLayer(manzanaLayer);
+      if (manzana_feature){
+        // ✅ NUEVO: estilo más visible para que se note desde Admin también
+        manzanaLayer = L.geoJSON(manzana_feature, {
+          style: { weight: 3, fillOpacity: 0.35 } // 👈 CAMBIO (más iluminado)
+        }).addTo(map);
+
+        // ✅ NUEVO: asegurar capas al frente
+        manzanaLayer.bringToFront();
+        if (highlight) highlight.bringToFront();
+
+        // ✅ NUEVO: esperar un poquito para render estable al cargar desde Admin
+        setTimeout(() => {
+          map.fitBounds(manzanaLayer.getBounds());
+        }, 50);
+      }
+
+      document.getElementById("censusCard").classList.remove("hidden");
+      document.getElementById("v_dir").textContent = direccion || addr;
+      document.getElementById("v_manzent").textContent = manzana?.MANZENT || "—";
+      document.getElementById("v_comuna").textContent  = manzana?.COMUNA || "—";
+      document.getElementById("v_distrito").textContent = manzana?.DISTRITO || "—";
+      document.getElementById("v_nper").textContent = manzana?.n_per || "—";
+
+    }catch(e){
+      showToast(e.message);
+      console.error(e);
+    }
+  });
+
+  document.getElementById("address").addEventListener("keydown", e => {
+    if (e.key === "Enter") document.getElementById("btnSearch").click();
+  });
+
+  // ===== Auto-cargar desde URL (?address=...&lat=...&lng=...&manzana=...) =====
+  (function initFromQuery(){
+    const qs = new URLSearchParams(window.location.search);
+    let qAddress = qs.get("address");
+    const qLat = qs.get("lat");
+    const qLng = qs.get("lng");
+    qManzana = qs.get("manzana"); // 👈 NUEVO
+
+    // python urlencode usa + para espacios -> lo normalizamos
+    if (qAddress) qAddress = qAddress.replace(/\+/g, " ");
+
+    // Si viene address, lo pongo en el input
+    if (qAddress) {
+      document.getElementById("address").value = qAddress;
+    }
+
+    // Si vienen lat/lng, centro e ilumino rápido (preview)
+    if (qLat && qLng) {
+      const lat2 = parseFloat(qLat);
+      const lng2 = parseFloat(qLng);
+      if (!Number.isNaN(lat2) && !Number.isNaN(lng2)) {
+        if (marker) map.removeLayer(marker);
+        marker = L.marker([lat2, lng2]).addTo(map);
+
+        if (highlight) map.removeLayer(highlight);
+        highlight = L.circleMarker([lat2, lng2], {
+          radius: 12,
+          weight: 3,
+          opacity: 1,
+          fillOpacity: 0.35
+        }).addTo(map);
+
+        map.setView([lat2, lng2], 18);
+      }
+    }
+
+    // CLAVE: si viene address, disparamos tu flujo normal (ahí llega manzana_feature y se dibuja el polígono)
+    if (qAddress) {
+      setTimeout(() => document.getElementById("btnSearch").click(), 50);
+    }
+  })();
+
+</script>
+
+</body>
+</html>

@@ -1,0 +1,237 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <title>Mapa + Ficha Censal – Viña del Mar</title>
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+
+  <!-- Leaflet -->
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+
+  <style>
+    body { margin: 0; font-family: system-ui, Arial; }
+    #map { height: 100vh; width: 100%; }
+
+    #searchPanel{
+      position: absolute;
+      z-index: 9999;
+      top: 12px;
+      left: 12px;
+      background: rgba(255,255,255,0.95);
+      padding: 10px;
+      border-radius: 10px;
+      box-shadow: 0 2px 10px rgba(0,0,0,0.15);
+      display: flex;
+      gap: 8px;
+      align-items: center;
+    }
+
+    #address{
+      width: 320px;
+      padding: 8px 10px;
+      border: 1px solid #999;
+      border-radius: 8px;
+      outline: none;
+    }
+
+    #btnSearch{
+      padding: 8px 12px;
+      border-radius: 8px;
+      border: 1px solid #666;
+      cursor: pointer;
+      background: white;
+    }
+
+    .card{
+      position:absolute;
+      z-index:9999;
+      top: 70px;
+      right: 12px;
+      width: 360px;
+      max-height: calc(100vh - 90px);
+      overflow:auto;
+      background: rgba(255,255,255,0.97);
+      border-radius: 14px;
+      box-shadow: 0 10px 30px rgba(0,0,0,0.18);
+      padding: 12px;
+    }
+
+    .hidden{ display:none; }
+
+    .row{
+      display:flex;
+      justify-content: space-between;
+      padding: 8px;
+      border-radius: 8px;
+      background: rgba(0,0,0,0.03);
+      margin-bottom: 6px;
+      font-size: 13px;
+      gap: 10px;
+    }
+
+    .row b { flex: 0 0 auto; }
+    .row span { flex: 1 1 auto; text-align: right; word-break: break-word; }
+
+    .toast{
+      position: absolute;
+      z-index: 99999;
+      right: 16px;
+      bottom: 16px;
+      padding: 10px 12px;
+      border-radius: 12px;
+      background: rgba(20,20,20,0.92);
+      color: white;
+      font-size: 13px;
+      display: none;
+    }
+
+    .toast.show{ display:block; }
+  </style>
+</head>
+
+<body>
+
+<div id="searchPanel">
+  <input id="address" placeholder="Escribe una dirección…">
+  <button id="btnSearch">Buscar</button>
+</div>
+
+<div id="censusCard" class="card hidden">
+  <div class="row"><b>Dirección</b><span id="v_dir">—</span></div>
+  <div class="row"><b>Manzana</b><span id="v_manzent">—</span></div>
+  <div class="row"><b>Comuna</b><span id="v_comuna">—</span></div>
+  <div class="row"><b>Distrito</b><span id="v_distrito">—</span></div>
+  <div class="row"><b>Población</b><span id="v_nper">—</span></div>
+</div>
+
+<div id="map"></div>
+<div id="toast" class="toast"></div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+
+<script>
+  // ===== Toast =====
+  function showToast(msg){
+    const t = document.getElementById("toast");
+    t.textContent = msg;
+    t.classList.add("show");
+    setTimeout(() => t.classList.remove("show"), 1800);
+  }
+
+  // ===== Mapa =====
+  const map = L.map("map").setView([-33.0458, -71.6197], 13);
+  L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+    maxZoom: 19
+  }).addTo(map);
+
+  let marker = null;
+  let manzanaLayer = null;
+
+  // ===== API: geocode (tu endpoint actual) =====
+  async function geocode(addr){
+    const r = await fetch(`/api/geocode/?address=${encodeURIComponent(addr)}`);
+    const data = await r.json();
+    if (!r.ok) throw new Error(data.error || "Error");
+    return data;
+  }
+
+  // ===== API: guardar en Profile + recalcular manzana (BACKEND) =====
+  async function saveLocation({ address, lat, lng }) {
+    const r = await fetch("/vendor/api/save-location/", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ address, lat, lng })
+    });
+
+    const data = await r.json();
+    if (!r.ok || data.ok === false) {
+      throw new Error(data.error || "No se pudo guardar ubicación");
+    }
+    return data; // {ok, address, lat, lng, manzana, geocode_error?}
+  }
+
+  // ===== Render ficha desde objeto manzana =====
+  function renderCard({ direccion, manzana }) {
+    document.getElementById("censusCard").classList.remove("hidden");
+    document.getElementById("v_dir").textContent = direccion || "—";
+    document.getElementById("v_manzent").textContent = (manzana && (manzana.MANZENT || manzana.manzent)) || "—";
+    document.getElementById("v_comuna").textContent  = (manzana && (manzana.COMUNA || manzana.comuna)) || "—";
+    document.getElementById("v_distrito").textContent = (manzana && (manzana.DISTRITO || manzana.distrito)) || "—";
+    document.getElementById("v_nper").textContent = (manzana && (manzana.n_per || manzana.N_PER)) || "—";
+  }
+
+  // ===== Dibujar polígono manzana (si viene feature) =====
+  function renderPolygon(manzana_feature){
+    if (manzanaLayer) map.removeLayer(manzanaLayer);
+    if (manzana_feature){
+      manzanaLayer = L.geoJSON(manzana_feature, { style: { weight: 2, fillOpacity: 0.15 } }).addTo(map);
+      try { map.fitBounds(manzanaLayer.getBounds()); } catch(e){}
+    }
+  }
+
+  // ===== Buscar =====
+  document.getElementById("btnSearch").addEventListener("click", async () => {
+    const addr = document.getElementById("address").value.trim();
+    if (!addr){
+      showToast("Escribe una dirección");
+      return;
+    }
+
+    try{
+      // 1) geocode (mapa)
+      const geo = await geocode(addr);
+      const lat = geo.lat;
+      const lng = geo.lng;
+
+      // 2) marcador (draggable para que puedas ajustarlo)
+      if (marker) map.removeLayer(marker);
+      marker = L.marker([lat, lng], { draggable: true }).addTo(map);
+      map.setView([lat, lng], 18);
+
+      // 3) pintar manzana que viene del geocode (si quieres verla)
+      renderPolygon(geo.manzana_feature);
+
+      // 4) mostrar ficha (lo que devuelve geocode)
+      renderCard({ direccion: geo.direccion || addr, manzana: geo.manzana });
+
+      // 5) ✅ GUARDAR EN BACKEND y recalcular MANZANA real
+      const saved = await saveLocation({ address: geo.direccion || addr, lat, lng });
+
+      // Si tu backend devuelve manzana como string (MANZENT), lo mostramos en la ficha
+      // (sin romper tu estructura actual)
+      if (saved.manzana) {
+        document.getElementById("v_manzent").textContent = saved.manzana;
+      }
+
+      if (saved.geocode_error) {
+        console.warn("geocode_error:", saved.geocode_error);
+      } else {
+        showToast("Ubicación guardada ✅");
+      }
+
+      // 6) al mover el marker -> guardar + recalcular de nuevo
+      marker.on("dragend", async () => {
+        const p = marker.getLatLng();
+        try {
+          const saved2 = await saveLocation({ address: geo.direccion || addr, lat: p.lat, lng: p.lng });
+          if (saved2.manzana) document.getElementById("v_manzent").textContent = saved2.manzana;
+          showToast("Actualizado ✅");
+        } catch (e) {
+          showToast(e.message);
+          console.error(e);
+        }
+      });
+
+    }catch(e){
+      showToast(e.message);
+      console.error(e);
+    }
+  });
+
+  document.getElementById("address").addEventListener("keydown", e => {
+    if (e.key === "Enter") document.getElementById("btnSearch").click();
+  });
+</script>
+
+</body>
+</html>
