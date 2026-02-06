@@ -1,0 +1,105 @@
+{% extends "core/base.html" %}
+
+{% block title %}Editar mascota{% endblock %}
+
+{% block content %}
+<h1 class="title">Editar mascota</h1>
+
+<div class="box" style="max-width:600px; margin:auto;">
+
+  <!-- ================= FORM EDITAR ================= -->
+  <form method="post" enctype="multipart/form-data">
+    {% csrf_token %}
+
+    <div class="form-column">
+
+      <div class="form-group">
+        <label class="label">Nombre</label>
+        <div class="control">{{ form.nombre }}</div>
+      </div>
+
+      <div class="form-group">
+        <label class="label">Microchip</label>
+        <div class="control">{{ form.microchip }}</div>
+      </div>
+
+      <div class="form-group">
+        <label class="label">Especie</label>
+        <div class="control">
+          <div class="select is-fullwidth">{{ form.especie }}</div>
+        </div>
+      </div>
+
+      <div class="form-group">
+        <label class="label">Sexo</label>
+        <div class="control">
+          <div class="select is-fullwidth">{{ form.sexo }}</div>
+        </div>
+      </div>
+
+      <div class="form-group">
+        <label class="label">Estado reproductivo</label>
+        <div class="control">
+          <div class="select is-fullwidth">{{ form.estado_reproductivo }}</div>
+        </div>
+      </div>
+
+      <div class="form-group">
+        <label class="label">Raza</label>
+        <div class="control">{{ form.raza }}</div>
+      </div>
+
+      <div class="form-group">
+        <label class="label">Color</label>
+        <div class="control">{{ form.color }}</div>
+      </div>
+
+      <div class="form-group">
+        <label class="label">Fecha de nacimiento</label>
+        <div class="control">{{ form.fecha_nacimiento }}</div>
+      </div>
+
+      <!-- ===== FOTO (orden correcto + checkbox visible + file que abre) ===== -->
+      <div class="field">
+      <label class="label">Foto</label>
+
+      <label class="label is-size-7 has-text-grey">Modificar</label>
+
+      <div class="file is-fullwidth">
+            <label class="file-label">
+              {{ form.foto }}
+              <span class="file-cta">
+                <span class="file-label">Elegir archivo</span>
+              </span>
+            </label>
+          </div>
+
+      <p class="help">La foto es opcional (pero recomendada).</p>
+    </div>
+
+
+      <!-- Botón guardar -->
+      <button class="button is-success is-fullwidth mt-3" type="submit">
+        Guardar cambios
+      </button>
+
+      <!-- Volver + Eliminar en la misma línea -->
+      <div class="actions-row mt-3">
+        <a class="button is-light" href="{% url 'pets:my_pets' %}">
+          Volver
+        </a>
+
+        <form method="post" action="{% url 'pets:pet_delete' pet.id %}" class="m-0">
+          {% csrf_token %}
+          <button class="button is-danger is-light"
+                  onclick="return confirm('¿Seguro que deseas eliminar esta mascota?');">
+            Eliminar mascota
+          </button>
+        </form>
+      </div>
+
+    </div>
+  </form>
+
+</div>
+{% endblock %}

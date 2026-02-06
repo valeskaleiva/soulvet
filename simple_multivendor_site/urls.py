@@ -13,6 +13,10 @@ urlpatterns = [
     path("api/manzana/", api_manzana, name="api_manzana_root"),
     path("mapa/", include("mapa.urls")),
 
+    # pets
+
+    path("pets/", include("pets.urls")),
+
     # apps
     path("location/", include("location.urls")),
     path("", include("core.urls")),

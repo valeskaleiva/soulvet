@@ -1,4 +1,4 @@
-from django.urls import path
+from django.urls import path, include
 from django.contrib.auth import views as auth_views
 from . import views
 
@@ -9,6 +9,7 @@ urlpatterns = [
     path("api/save-location/", views.api_save_location, name="api_save_location"),
     path("api/resolve-location/", views.api_resolve_location, name="api_resolve_location"),
 
+    path("pets/", include("pets.urls")),
 
     path("", views.vendors, name="vendors"),
     path("<int:vendor_id>/", views.vendor, name="vendor"),

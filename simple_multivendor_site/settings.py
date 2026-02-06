@@ -1,3 +1,4 @@
+
 import os
 from pathlib import Path
 from dotenv import load_dotenv
@@ -8,6 +9,8 @@ from dotenv import load_dotenv
 load_dotenv()
 
 MANZANA_API_TOKEN = "practica2026"
+MEDIA_URL = "/media/"
+
 
 
 BASE_DIR = Path(__file__).resolve().parent.parent
@@ -38,6 +41,7 @@ INSTALLED_APPS = [
     "django.contrib.sessions",
     "django.contrib.messages",
     "django.contrib.staticfiles",
+    "django_extensions",
 
     "widget_tweaks",
     "rest_framework",
@@ -58,6 +62,7 @@ INSTALLED_APPS = [
     "superadmin_panel",
     "mapa",
     "api",
+    "pets",
 ]
 
 # =========================
@@ -153,7 +158,8 @@ STATICFILES_DIRS = [os.path.join(BASE_DIR, "core/static")]
 STATIC_ROOT = os.path.join(BASE_DIR, "staticfiles")
 
 MEDIA_URL = "/media/"
-MEDIA_ROOT = os.path.join(BASE_DIR, "media")
+MEDIA_ROOT = BASE_DIR / "media"
+
 
 # =========================
 # AUTH / SESSION
